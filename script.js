@@ -1,5 +1,5 @@
 const STORAGE_KEY = "kakiJunGrade2Progress";
-const APP_VERSION = "2026-06-13-02";
+const APP_VERSION = "2026-12-13-01";
 
 const state = {
   currentScreen: "home",
@@ -87,7 +87,8 @@ function hasItems(value) {
 }
 
 function readingText(value) {
-  return hasItems(value) ? value.join(" / ") : PENDING_TEXT;
+  if (!Array.isArray(value)) return PENDING_TEXT;
+  return hasItems(value) ? value.join(" / ") : "常用の読みなし";
 }
 
 function cardReadingText(item) {
