@@ -35,7 +35,12 @@ const titles = {
 const backButton = document.querySelector("#backButton");
 const screenTitle = document.querySelector("#screenTitle");
 const homeKanji = document.querySelector("#homeKanji");
+const kanjiSearch = document.querySelector("#kanjiSearch");
+const clearKanjiSearch = document.querySelector("#clearKanjiSearch");
+const kanjiFilter = document.querySelector("#kanjiFilter");
+const kanjiResultCount = document.querySelector("#kanjiResultCount");
 const kanjiGrid = document.querySelector("#kanjiGrid");
+const kanjiSearchEmpty = document.querySelector("#kanjiSearchEmpty");
 const weakGrid = document.querySelector("#weakGrid");
 const weakEmpty = document.querySelector("#weakEmpty");
 const historyList = document.querySelector("#historyList");
@@ -140,7 +145,7 @@ function goBack() {
   }
 
   if (state.currentScreen === "practice") {
-    openDetail(state.currentKanjiId, "detail");
+    openDetail(state.currentKanjiId);
     return;
   }
 
@@ -151,9 +156,45 @@ function renderHome() {
   homeKanji.textContent = chooseTodayKanji().kanji;
 }
 
+function normalizeSearchText(text) {
+  return text.normalize("NFKC")
+    .replace(/[\s\p{Dash_Punctuation}\u2212]/gu, "")
+    .replace(/[\u30a1-\u30f6\u30fd-\u30fe]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60));
+}
+
+function matchesKanjiSearch(item, query) {
+  return [item.kanji, ...(item.onyomi ?? []), ...(item.kunyomi ?? []), ...(item.words ?? [])]
+    .some((text) => normalizeSearchText(text).includes(query));
+}
+
+function matchesKanjiFilter(item, filter) {
+  if (filter === "all") return true;
+
+  const progress = getProgress(item.id);
+  if (filter === "learned") return progress.learned;
+  if (filter === "unlearned") return !progress.learned;
+  return progress.weak;
+}
+
 function renderKanjiList() {
-  kanjiGrid.innerHTML = "";
-  KANJI_DATA.forEach((item) => kanjiGrid.appendChild(createKanjiCard(item)));
+  const query = normalizeSearchText(kanjiSearch.value);
+  const filter = kanjiFilter.value;
+  const items = KANJI_DATA.filter((item) =>
+    matchesKanjiFilter(item, filter) && (!query || matchesKanjiSearch(item, query))
+  );
+
+  if (query) {
+    const exactIndex = items.findIndex((item) => normalizeSearchText(item.kanji) === query);
+    if (exactIndex > 0) {
+      const [exactMatch] = items.splice(exactIndex, 1);
+      items.unshift(exactMatch);
+    }
+  }
+
+  kanjiGrid.replaceChildren(...items.map(createKanjiCard));
+  kanjiResultCount.textContent = `${items.length}字`;
+  kanjiSearchEmpty.classList.toggle("hidden", items.length > 0);
+  clearKanjiSearch.disabled = kanjiSearch.value === "";
 }
 
 function renderWeakList() {
@@ -174,7 +215,7 @@ function renderHistory() {
     const row = document.createElement("button");
     row.className = "history-item";
     row.type = "button";
-    row.addEventListener("click", () => openDetail(item.id, "history"));
+    row.addEventListener("click", () => openDetail(item.id));
     row.innerHTML = `
       <span class="history-kanji">${item.kanji}</span>
       <span>
@@ -195,7 +236,7 @@ function createKanjiCard(item) {
   const card = document.createElement("button");
   card.className = `kanji-card ${progress.learned ? "learned" : ""} ${progress.weak ? "weak" : ""}`;
   card.type = "button";
-  card.addEventListener("click", () => openDetail(item.id, state.currentScreen));
+  card.addEventListener("click", () => openDetail(item.id));
   card.innerHTML = `
     <span class="card-kanji">${item.kanji}</span>
     <span class="card-reading">${cardReadingText(item)}</span>
@@ -207,11 +248,10 @@ function createKanjiCard(item) {
   return card;
 }
 
-function openDetail(id, fromScreen) {
+function openDetail(id) {
   const item = getKanji(id);
   const progress = getProgress(id);
   state.currentKanjiId = id;
-  state.previousScreen = fromScreen || state.currentScreen;
 
   detailKanji.textContent = item.kanji;
   detailOnyomi.textContent = readingText(item.onyomi);
@@ -228,7 +268,7 @@ function openDetail(id, fromScreen) {
   weakToggleButton.textContent = progress.weak ? "苦手から外す" : "苦手に追加";
   weakToggleButton.classList.toggle("active", progress.weak);
   drawStrokePreview(item);
-  showScreen("detail");
+  if (state.currentScreen !== "detail") showScreen("detail");
 }
 
 async function drawStrokePreview(item, options = {}) {
@@ -603,14 +643,14 @@ function markLearned(id) {
   progress.lastStudiedAt = todayText();
   saveProgress();
   renderHome();
-  openDetail(id, "detail");
+  openDetail(id);
 }
 
 function toggleWeak(id) {
   const progress = getProgress(id);
   progress.weak = !progress.weak;
   saveProgress();
-  openDetail(id, "detail");
+  openDetail(id);
 }
 
 function openPractice() {
@@ -671,7 +711,7 @@ document.addEventListener("click", (event) => {
   const action = event.target.closest("[data-action]")?.dataset.action;
   if (!action) return;
 
-  if (action === "today") openDetail(chooseTodayKanji().id, "home");
+  if (action === "today") openDetail(chooseTodayKanji().id);
   if (action === "list") showScreen("list");
   if (action === "weak") showScreen("weak");
   if (action === "history") showScreen("history");
@@ -684,10 +724,17 @@ document.addEventListener("click", (event) => {
   if (action === "toggle-weak") toggleWeak(state.currentKanjiId);
   if (action === "clear-canvas") clearCanvas();
   if (action === "practice-done") markLearned(state.currentKanjiId);
-  if (action === "back-detail") openDetail(state.currentKanjiId, "practice");
+  if (action === "back-detail") openDetail(state.currentKanjiId);
 });
 
 backButton.addEventListener("click", goBack);
+kanjiSearch.addEventListener("input", renderKanjiList);
+kanjiFilter.addEventListener("change", renderKanjiList);
+clearKanjiSearch.addEventListener("click", () => {
+  kanjiSearch.value = "";
+  kanjiSearch.focus();
+  renderKanjiList();
+});
 window.addEventListener("resize", () => {
   if (state.currentScreen === "practice") resizeCanvas();
 });

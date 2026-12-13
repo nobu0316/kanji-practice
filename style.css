@@ -154,6 +154,81 @@ h2 {
   box-shadow: none;
 }
 
+.kanji-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.kanji-search-input,
+.kanji-list-filter select {
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+
+.kanji-search-input {
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  font-size: 1.125rem;
+}
+
+.kanji-search-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.kanji-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.kanji-search-clear {
+  width: 52px;
+  height: 52px;
+}
+
+.kanji-search-clear:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.kanji-list-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.kanji-list-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kanji-list-filter select {
+  min-height: 48px;
+  padding: 0 10px;
+}
+
+.kanji-list-count {
+  margin: 0;
+}
+
+.kanji-search-input:focus-visible,
+.kanji-search-clear:focus-visible,
+.kanji-list-filter select:focus-visible {
+  outline: 2px solid var(--primary-dark);
+  outline-offset: 2px;
+}
+
 .kanji-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

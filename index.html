@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>かきじゅんれんしゅう</title>
-    <link rel="stylesheet" href="./style.css?v=20261213-01">
+    <link rel="stylesheet" href="./style.css?v=20261213-02">
   </head>
   <body>
     <div class="app">
@@ -28,7 +28,24 @@
         </section>
 
         <section class="screen" id="listScreen">
+          <div class="kanji-search" role="search" aria-label="漢字をさがす">
+            <input class="kanji-search-input" id="kanjiSearch" type="search" placeholder="かんじや よみを さがす" aria-label="かんじや よみを さがす" autocomplete="off" spellcheck="false">
+            <button class="icon-button kanji-search-clear" id="clearKanjiSearch" type="button" aria-label="検索をけす" disabled>×</button>
+          </div>
+          <div class="kanji-list-controls">
+            <label class="kanji-list-filter">
+              しぼりこみ
+              <select id="kanjiFilter">
+                <option value="all">すべて</option>
+                <option value="learned">学習済み</option>
+                <option value="unlearned">未学習</option>
+                <option value="weak">苦手</option>
+              </select>
+            </label>
+            <p class="kanji-list-count" id="kanjiResultCount" role="status"></p>
+          </div>
           <div class="kanji-grid" id="kanjiGrid"></div>
+          <p class="empty-text hidden" id="kanjiSearchEmpty">みつからなかったよ</p>
         </section>
 
         <section class="screen" id="weakScreen">
@@ -99,6 +116,6 @@
     </div>
 
     <script src="./kanji-data.js?v=20261213-01"></script>
-    <script src="./script.js?v=20261213-01"></script>
+    <script src="./script.js?v=20261213-02"></script>
   </body>
 </html>
