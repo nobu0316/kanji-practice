@@ -1,5 +1,5 @@
 const STORAGE_KEY = "kakiJunGrade2Progress";
-const APP_VERSION = "2026-12-13-01";
+const APP_VERSION = "20261217-01";
 
 const state = {
   currentScreen: "home",
@@ -422,7 +422,6 @@ async function getStrokeData(item, { forceReload = false } = {}) {
 
     const normalizedSvgText = normalizeSvgText(svgText);
     const parsed = parseKanjiVgSvg(normalizedSvgText, item.kanji);
-    if (parsed.paths.length === 0) throw new Error(`KanjiVG paths not found: ${filename}`);
 
     const result = {
       ...parsed,
@@ -531,15 +530,35 @@ function parseKanjiVgSvg(svgText, kanji) {
     throw new Error(`SVG XML parse error: ${parserError.textContent.trim().slice(0, 160)}`);
   }
 
-  const svg = doc.querySelector("svg");
-  const code = kanji.codePointAt(0).toString(16).padStart(5, "0").toLowerCase();
-  const pathsRoot = doc.getElementById(`kvg:StrokePaths_${code}`) || doc.querySelector("[id^='kvg:StrokePaths_']");
-  const paths = pathsRoot
-    ? [...pathsRoot.querySelectorAll("path")].map((path) => path.getAttribute("d")).filter(Boolean)
-    : [];
+  const svg = doc.documentElement;
+  const svgNamespace = "http://www.w3.org/2000/svg";
+  if (svg.localName !== "svg" || svg.namespaceURI !== svgNamespace) {
+    throw new Error("SVGルートの名前空間が不正です");
+  }
+
+  const filename = getKanjiSvgFileName(kanji);
+  const code = filename.slice(0, -4);
+  const pathsRoot = doc.getElementById(`kvg:StrokePaths_${code}`);
+  if (pathsRoot?.parentElement !== svg || pathsRoot.localName !== "g" ||
+      pathsRoot.namespaceURI !== svgNamespace) {
+    throw new Error(`対象漢字の書き順グループがありません: ${filename}`);
+  }
+
+  const strokeElements = [...pathsRoot.getElementsByTagNameNS(svgNamespace, "path")];
+  if (strokeElements.length === 0) {
+    throw new Error(`書き順pathがありません: ${filename}`);
+  }
+  const paths = strokeElements.map((path, index) => {
+    const stroke = index + 1;
+    const drawing = path.getAttribute("d");
+    if (path.id !== `kvg:${code}-s${stroke}` || !drawing?.trim()) {
+      throw new Error(`第${stroke}画の書き順pathが不正です: ${filename}`);
+    }
+    return drawing;
+  });
 
   return {
-    viewBox: svg?.getAttribute("viewBox") || "0 0 109 109",
+    viewBox: svg.getAttribute("viewBox") || "0 0 109 109",
     paths
   };
 }
