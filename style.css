@@ -610,6 +610,130 @@ h2 {
   cursor: default;
 }
 
+.stroke-test-results {
+  margin: 16px 0;
+}
+
+.stroke-test-result-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
+.stroke-test-result-header h3,
+.stroke-test-result-header p {
+  margin: 0;
+}
+
+.stroke-test-panel [data-result="pass"] {
+  color: #176638;
+}
+
+.stroke-test-panel [data-result="fail"],
+.stroke-test-settings-error {
+  color: #a82c3a;
+}
+
+.stroke-test-panel [data-result="hold"] {
+  color: #945000;
+}
+
+.stroke-test-metrics {
+  display: grid;
+  gap: 1px;
+  margin: 12px 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--line);
+}
+
+.stroke-test-metrics div {
+  padding: 9px 12px;
+  background: var(--bg);
+}
+
+.stroke-test-metrics dt,
+.stroke-test-metrics [data-result],
+.stroke-test-table td,
+#strokeTestResultSummary[data-result] {
+  font-weight: 700;
+}
+
+.stroke-test-metrics dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 2px 0 0;
+  font-size: 0.9rem;
+}
+
+.stroke-test-table {
+  overflow-x: auto;
+}
+
+.stroke-test-table table {
+  width: 100%;
+  min-width: 16rem;
+  border-collapse: collapse;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.stroke-test-table caption {
+  margin-bottom: 6px;
+  text-align: left;
+  font-weight: 700;
+}
+
+.stroke-test-table th,
+.stroke-test-table td {
+  padding: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.stroke-test-table button {
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--primary-dark);
+  cursor: pointer;
+}
+
+.stroke-test-table button[aria-pressed="true"] {
+  border-color: var(--primary-dark);
+  background: #e8f3ff;
+}
+
+.stroke-test-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(4.5rem, 7rem);
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 6px;
+}
+
+.stroke-test-settings-grid input {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.stroke-test-settings-grid input[aria-invalid="true"] {
+  border-color: #a82c3a;
+}
+
+.stroke-test-settings-error:empty {
+  display: none;
+}
+
 .stroke-test-data summary {
   padding: 8px 0;
   cursor: pointer;

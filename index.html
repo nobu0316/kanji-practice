@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>かきじゅんれんしゅう</title>
-    <link rel="stylesheet" href="./style.css?v=20261217-02">
+    <link rel="stylesheet" href="./style.css?v=20261217-03">
   </head>
   <body>
     <div class="app">
@@ -132,6 +132,50 @@
               <button class="big-button" type="button" id="strokeTestUndo" disabled>1画戻す</button>
               <button class="big-button danger" type="button" id="strokeTestClear" disabled>全部消す</button>
             </div>
+            <section class="stroke-test-results" aria-labelledby="strokeTestResultHeading">
+              <div class="stroke-test-result-header">
+                <h3 id="strokeTestResultHeading">判定結果</h3>
+                <p id="strokeTestResultSummary" role="status">1画書くと結果が表示されます。</p>
+              </div>
+              <dl class="stroke-test-metrics hidden" id="strokeTestMetrics">
+                <div><dt>始点のずれ</dt><dd id="strokeTestStartResult"></dd></div>
+                <div><dt>終点のずれ</dt><dd id="strokeTestEndResult"></dd></div>
+                <div><dt>書く方向</dt><dd id="strokeTestDirectionResult"></dd></div>
+                <div><dt>線の長さ</dt><dd id="strokeTestLengthResult"></dd></div>
+              </dl>
+              <div class="stroke-test-table hidden" id="strokeTestResultTable">
+                <table>
+                  <caption>全画の判定結果</caption>
+                  <thead>
+                    <tr><th scope="col">画番号</th><th scope="col">始点</th><th scope="col">終点</th><th scope="col">方向</th><th scope="col">長さ</th><th scope="col">総合</th></tr>
+                  </thead>
+                  <tbody id="strokeTestResultRows"></tbody>
+                </table>
+              </div>
+            </section>
+            <details class="stroke-test-data">
+              <summary>判定基準の設定</summary>
+              <form id="strokeTestSettings" novalidate>
+                <div class="stroke-test-settings-grid">
+                  <label for="strokeTestStartPercent">始点の許容距離（%）</label>
+                  <input id="strokeTestStartPercent" name="startPercent" type="number" min="0" step="any" required>
+                  <label for="strokeTestEndPercent">終点の許容距離（%）</label>
+                  <input id="strokeTestEndPercent" name="endPercent" type="number" min="0" step="any" required>
+                  <label for="strokeTestDirectionThreshold">方向判定の許容値</label>
+                  <input id="strokeTestDirectionThreshold" name="directionThreshold" type="number" min="0" step="any" required>
+                  <label for="strokeTestMinLengthPercent">長さの下限（%）</label>
+                  <input id="strokeTestMinLengthPercent" name="minLengthPercent" type="number" min="0" step="any" required>
+                  <label for="strokeTestMaxLengthPercent">長さの上限（%）</label>
+                  <input id="strokeTestMaxLengthPercent" name="maxLengthPercent" type="number" min="0" step="any" required>
+                </div>
+                <p class="stroke-test-message">入力した値は「再判定」で反映します。</p>
+                <p class="stroke-test-settings-error" id="strokeTestSettingsError" role="alert"></p>
+                <div class="stroke-test-actions">
+                  <button class="big-button" type="button" id="strokeTestResetSettings">初期値に戻す</button>
+                  <button class="big-button primary" type="submit">再判定</button>
+                </div>
+              </form>
+            </details>
             <details class="stroke-test-data" id="strokeTestData">
               <summary>座標データ（JSON）を確認</summary>
               <pre id="strokeTestJson" tabindex="0" aria-label="お手本と入力軌跡の座標JSON"></pre>
@@ -146,6 +190,7 @@
     </div>
 
     <script src="./kanji-data.js?v=20261217-01"></script>
-    <script src="./script.js?v=20261217-02"></script>
+    <script src="./stroke-judgment.js?v=20261217-03"></script>
+    <script src="./script.js?v=20261217-03"></script>
   </body>
 </html>

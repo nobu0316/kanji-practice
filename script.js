@@ -15,6 +15,9 @@ const PENDING_TEXT = "あとで追加";
 const STROKE_TEST_KANJI = "知";
 const STROKE_TEST_PATH_COUNT = 8;
 const STROKE_TEST_SAMPLE_COUNT = 50;
+const STROKE_RESULT_MARKS = { pass: "○", fail: "×", hold: "—" };
+const STROKE_OVERALL_LABELS = { pass: "合格", fail: "もう一度", hold: "判定保留" };
+const STROKE_DIRECTION_LABELS = { pass: "正方向", fail: "逆方向", hold: "判定困難" };
 const strokeCache = new Map();
 let strokeTestSession = null;
 
@@ -74,6 +77,17 @@ const strokeTestUi = {
   markers: document.querySelector("#strokeTestMarkers"),
   undo: document.querySelector("#strokeTestUndo"),
   clear: document.querySelector("#strokeTestClear"),
+  resultSummary: document.querySelector("#strokeTestResultSummary"),
+  metrics: document.querySelector("#strokeTestMetrics"),
+  startResult: document.querySelector("#strokeTestStartResult"),
+  endResult: document.querySelector("#strokeTestEndResult"),
+  directionResult: document.querySelector("#strokeTestDirectionResult"),
+  lengthResult: document.querySelector("#strokeTestLengthResult"),
+  resultTable: document.querySelector("#strokeTestResultTable"),
+  resultRows: document.querySelector("#strokeTestResultRows"),
+  settings: document.querySelector("#strokeTestSettings"),
+  settingsError: document.querySelector("#strokeTestSettingsError"),
+  resetSettings: document.querySelector("#strokeTestResetSettings"),
   data: document.querySelector("#strokeTestData"),
   json: document.querySelector("#strokeTestJson")
 };
@@ -761,6 +775,8 @@ async function openStrokeTest() {
     source: `kanjivg/${getKanjiSvgFileName(item.kanji)}`,
     referenceStrokes: [],
     inputStrokes: [],
+    tolerances: { ...DEFAULT_STROKE_TOLERANCES },
+    selectedStroke: 0,
     activeStroke: null
   };
   strokeTestSession = session;
@@ -768,8 +784,10 @@ async function openStrokeTest() {
   strokeTestUi.input.replaceChildren();
   strokeTestUi.markers.replaceChildren();
   strokeTestUi.data.open = false;
+  strokeTestUi.settings.closest("details").open = false;
+  writeStrokeTestSettings(session.tolerances);
   strokeTestUi.status.textContent = "お手本を読み込んでいます…";
-  renderStrokeTest();
+  renderStrokeTestResults();
   showScreen("strokeTest");
   window.scrollTo(0, 0);
   strokeTestUi.heading.focus({ preventScroll: true });
@@ -803,7 +821,7 @@ async function openStrokeTest() {
         makeSvgElement("circle", { class: "stroke-test-start", cx: start.x, cy: start.y, r: 1.75 }),
         makeSvgElement("circle", { class: "stroke-test-end", cx: end.x, cy: end.y, r: 1.75 })
       );
-      return { stroke: index + 1, start, end, points };
+      return { stroke: index + 1, start, end, points, totalLength };
     });
     strokeTestUi.status.textContent = "灰色のお手本に重ねて書いてください。";
   } catch (error) {
@@ -834,14 +852,145 @@ function renderStrokeTest() {
 
 function renderStrokeTestJson() {
   if (!strokeTestSession || !strokeTestUi.data.open) return;
-  const { source, referenceStrokes, inputStrokes } = strokeTestSession;
+  const { source, referenceStrokes, inputStrokes, tolerances } = strokeTestSession;
   strokeTestUi.json.textContent = JSON.stringify({
     kanji: STROKE_TEST_KANJI,
     source,
     viewBox: strokeTestUi.svg.getAttribute("viewBox"),
+    tolerances,
     referenceStrokes,
     inputStrokes
   }, null, 2);
+}
+
+function judgeStrokeTestInput(input) {
+  return judgeStroke(
+    strokeTestSession.referenceStrokes[input.stroke - 1],
+    input.points,
+    strokeTestUi.svg.viewBox.baseVal.width,
+    strokeTestSession.tolerances
+  );
+}
+
+function renderStrokeTestResults() {
+  const { inputStrokes } = strokeTestSession;
+  const rows = inputStrokes.map(({ stroke, judgment }) => {
+    const row = document.createElement("tr");
+    const heading = document.createElement("th");
+    heading.scope = "row";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.strokeNumber = stroke;
+    button.setAttribute("aria-controls", "strokeTestMetrics");
+    button.textContent = `${stroke}画目`;
+    heading.append(button);
+    row.append(heading);
+
+    const { start, end, direction, length, overall } = judgment.results;
+    [start, end, direction, length, overall].forEach((result, index) => {
+      const cell = row.insertCell();
+      cell.dataset.result = result;
+      cell.textContent = index === 4 ? STROKE_OVERALL_LABELS[result] : STROKE_RESULT_MARKS[result];
+      if (index < 4) cell.setAttribute("aria-label", {
+        pass: "合格", fail: "不合格", hold: "判定困難"
+      }[result]);
+    });
+    return row;
+  });
+  strokeTestUi.resultRows.replaceChildren(...rows);
+  strokeTestUi.resultTable.classList.toggle("hidden", rows.length === 0);
+  renderStrokeTestSelection();
+  renderStrokeTest();
+}
+
+function formatStrokeMeasurement(value, digits = 1, unit = "") {
+  return value === null ? "—" : `${value.toFixed(digits)}${unit}`;
+}
+
+function setStrokeTestMetric(element, description, result, label) {
+  const badge = document.createElement("span");
+  badge.dataset.result = result;
+  badge.textContent = label;
+  element.replaceChildren(description, badge);
+}
+
+function renderStrokeTestSelection() {
+  const { selectedStroke, inputStrokes } = strokeTestSession;
+  const input = inputStrokes[selectedStroke - 1];
+  strokeTestUi.metrics.classList.toggle("hidden", !input);
+  if (!input) {
+    strokeTestUi.resultSummary.textContent = "1画書くと結果が表示されます。";
+    delete strokeTestUi.resultSummary.dataset.result;
+    return;
+  }
+
+  for (const button of strokeTestUi.resultRows.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", Number(button.dataset.strokeNumber) === selectedStroke);
+  }
+  const { measurements, results, tolerances } = input.judgment;
+  const noReference = measurements.referenceLength === null;
+  strokeTestUi.resultSummary.dataset.result = results.overall;
+  const summary = `${selectedStroke}画目　${STROKE_OVERALL_LABELS[results.overall]}`;
+  strokeTestUi.resultSummary.textContent = noReference ? `${summary}（お手本なし）` : summary;
+
+  const format = formatStrokeMeasurement;
+  const percent = (value) => format(value, 1, "%");
+  const mark = (status) => status === "hold" ? "判定困難" : STROKE_RESULT_MARKS[status];
+  setStrokeTestMetric(strokeTestUi.startResult,
+    `${percent(measurements.startPercent)}（SVG座標 ${format(measurements.startDistance)}）・許容 ${percent(tolerances.startPercent)}`,
+    results.start, mark(results.start));
+  setStrokeTestMetric(strokeTestUi.endResult,
+    `${percent(measurements.endPercent)}（SVG座標 ${format(measurements.endDistance)}）・許容 ${percent(tolerances.endPercent)}`,
+    results.end, mark(results.end));
+  let directionText = `正方向の平均 ${format(measurements.forwardError)} / 逆方向の平均 ${format(measurements.reverseError)} / スコア ${format(measurements.directionScore, 3)}`;
+  if (!noReference && measurements.directionScore === null) {
+    directionText += "（線が短いか、座標点が不足）";
+  }
+  setStrokeTestMetric(strokeTestUi.directionResult, directionText, results.direction,
+    STROKE_DIRECTION_LABELS[results.direction]);
+  const lengthPercent = measurements.lengthRatio === null ? null : measurements.lengthRatio * 100;
+  setStrokeTestMetric(strokeTestUi.lengthResult,
+    `お手本 ${format(measurements.referenceLength)} / 入力 ${format(measurements.inputLength)} / 比率 ${percent(lengthPercent)}（許容 ${percent(tolerances.minLengthPercent)}〜${percent(tolerances.maxLengthPercent)}）`,
+    results.length, mark(results.length));
+}
+
+function clearStrokeTestSettingsError() {
+  strokeTestUi.settingsError.textContent = "";
+  strokeTestUi.settings.querySelector("[aria-invalid]")?.removeAttribute("aria-invalid");
+}
+
+function writeStrokeTestSettings(tolerances) {
+  for (const [field, value] of Object.entries(tolerances)) {
+    strokeTestUi.settings.elements.namedItem(field).value = value;
+  }
+  clearStrokeTestSettingsError();
+}
+
+function rejudgeStrokeTest(tolerances) {
+  strokeTestSession.tolerances = tolerances;
+  for (const input of strokeTestSession.inputStrokes) {
+    input.judgment = judgeStrokeTestInput(input);
+  }
+  renderStrokeTestResults();
+}
+
+function applyStrokeTestSettings(event) {
+  event.preventDefault();
+  const tolerances = Object.fromEntries(Object.keys(DEFAULT_STROKE_TOLERANCES).map((field) => [
+    field, strokeTestUi.settings.elements.namedItem(field).valueAsNumber
+  ]));
+  clearStrokeTestSettingsError();
+  const error = validateStrokeTolerances(tolerances);
+  if (error) {
+    const field = strokeTestUi.settings.elements.namedItem(error.field);
+    strokeTestUi.settingsError.textContent = error.reason === "invalidRange"
+      ? "長さの下限は上限以下にしてください。"
+      : `「${field.labels[0].textContent}」に0以上の数値を入力してください。`;
+    field.setAttribute("aria-invalid", "true");
+    field.focus();
+    return;
+  }
+  rejudgeStrokeTest(tolerances);
 }
 
 function appendStrokeTestPoints(stroke, events) {
@@ -892,18 +1041,30 @@ function finishStrokeTestInput(event) {
   const session = strokeTestSession;
   const stroke = session?.activeStroke;
   if (stroke?.pointerId !== event.pointerId) return;
+  // マウスは同じIDを使うため、前の画の解放通知が次の押下後に届くことがある。
+  if (event.type === "lostpointercapture" && (event.buttons & 1) !== 0) {
+    if (!strokeTestUi.svg.hasPointerCapture(event.pointerId)) {
+      strokeTestUi.svg.setPointerCapture(event.pointerId);
+    }
+    return;
+  }
+
   session.activeStroke = null;
   if (event.type === "pointerup") {
     appendStrokeTestPoints(stroke, [event]);
-    session.inputStrokes.push({
+    const input = {
       stroke: session.inputStrokes.length + 1,
       pointerType: stroke.pointerType,
       points: stroke.points
-    });
+    };
+    input.judgment = judgeStrokeTestInput(input);
+    session.inputStrokes.push(input);
+    session.selectedStroke = input.stroke;
+    renderStrokeTestResults();
   } else {
     stroke.trace.remove();
+    renderStrokeTest();
   }
-  renderStrokeTest();
 }
 
 document.addEventListener("click", (event) => {
@@ -952,13 +1113,28 @@ strokeTestUi.svg.addEventListener("pointercancel", finishStrokeTestInput);
 strokeTestUi.svg.addEventListener("lostpointercapture", finishStrokeTestInput);
 strokeTestUi.undo.addEventListener("click", () => {
   strokeTestSession.inputStrokes.pop();
+  strokeTestSession.selectedStroke = Math.min(strokeTestSession.selectedStroke, strokeTestSession.inputStrokes.length);
   strokeTestUi.input.lastElementChild.remove();
-  renderStrokeTest();
+  renderStrokeTestResults();
 });
 strokeTestUi.clear.addEventListener("click", () => {
   strokeTestSession.inputStrokes.length = 0;
+  strokeTestSession.selectedStroke = 0;
   strokeTestUi.input.replaceChildren();
-  renderStrokeTest();
+  renderStrokeTestResults();
+});
+strokeTestUi.resultRows.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-stroke-number]");
+  if (!button) return;
+  strokeTestSession.selectedStroke = Number(button.dataset.strokeNumber);
+  renderStrokeTestSelection();
+});
+strokeTestUi.settings.addEventListener("submit", applyStrokeTestSettings);
+strokeTestUi.settings.addEventListener("input", clearStrokeTestSettingsError);
+strokeTestUi.resetSettings.addEventListener("click", () => {
+  const tolerances = { ...DEFAULT_STROKE_TOLERANCES };
+  writeStrokeTestSettings(tolerances);
+  rejudgeStrokeTest(tolerances);
 });
 strokeTestUi.data.addEventListener("toggle", renderStrokeTestJson);
 
