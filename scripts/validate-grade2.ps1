@@ -59,7 +59,8 @@ $xmlSettings.XmlResolver = $null
 
 # 文化庁「常用漢字表の音訓索引」で訓読みが掲げられていない字。
 $noCommonKunyomi = '科画絵活汽京午工才算週線台地茶点電肉番毎万曜理'
-$missingKanji = $svgPresent = $xmlErrors = $namespaceErrors = $pathErrors = 0
+$missingKanji = $svgPresent = $svgMissing = $filenameErrors = $xmlErrors = $namespaceErrors = $pathErrors = 0
+$readingMissing = $wordMissing = $sentenceMissing = 0
 $onyomiErrors = $kunyomiErrors = $readingErrors = $wordErrors = $sentenceErrors = 0
 
 foreach ($kanji in $assigned) {
@@ -69,6 +70,10 @@ foreach ($kanji in $assigned) {
         $issues.Add("${kanji}：漢字データが未登録")
     }
 
+    $onyomiMissing = $null -eq $item.onyomi
+    $kunyomiMissing = $null -eq $item.kunyomi
+    if ($onyomiMissing -or $kunyomiMissing) { $readingMissing++ }
+
     $onyomiInvalid = $item.onyomi -isnot [array] -or $item.onyomi.Count -eq 0 -or
         @($item.onyomi | Where-Object { $_ -isnot [string] -or $_ -cnotmatch '^[ァ-ヺー]+$' }).Count -gt 0
     $kunyomiInvalid = $item.kunyomi -isnot [array] -or
@@ -76,32 +81,49 @@ foreach ($kanji in $assigned) {
         @($item.kunyomi | Where-Object { $_ -isnot [string] -or $_ -cnotmatch '^[ぁ-ゖ]+(-[ぁ-ゖ]+)?$' }).Count -gt 0
     if ($onyomiInvalid) {
         $onyomiErrors++
-        $issues.Add("${kanji}：音読みが未登録または形式不正")
+        $reason = if ($onyomiMissing) { '未登録' } else { '形式不正または空欄' }
+        $issues.Add("${kanji}：音読みが$reason")
     }
     if ($kunyomiInvalid) {
         $kunyomiErrors++
-        $issues.Add("${kanji}：訓読みが未登録、形式不正、または常用の訓読みの有無と不一致")
+        $reason = if ($kunyomiMissing) { '未登録' } else { '形式不正または常用の訓読みの有無と不一致' }
+        $issues.Add("${kanji}：訓読みが$reason")
     }
     if ($onyomiInvalid -or $kunyomiInvalid) { $readingErrors++ }
-    if ($item.words -isnot [array] -or @($item.words | Sort-Object -Unique).Count -ne 3 -or
+    if ($null -eq $item.words -or ($item.words -is [array] -and $item.words.Count -eq 0)) {
+        $wordMissing++
+        $wordErrors++
+        $issues.Add("${kanji}：ことばが未登録")
+    } elseif ($item.words -isnot [array] -or @($item.words | Sort-Object -Unique).Count -ne 3 -or
         $item.words.Count -ne 3 -or
         @($item.words | Where-Object { $_ -isnot [string] -or !$_.Contains($kanji) }).Count -gt 0) {
         $wordErrors++
-        $issues.Add("${kanji}：ことばが未登録、3つでない、重複、または対象漢字を含まない")
+        $issues.Add("${kanji}：ことばの形式不正、3つでない、重複、または対象漢字を含まない")
     }
-    if ($item.exampleSentence -isnot [string] -or !$item.exampleSentence.Contains($kanji)) {
+    if ($null -eq $item.exampleSentence -or
+        ($item.exampleSentence -is [string] -and [string]::IsNullOrWhiteSpace($item.exampleSentence))) {
+        $sentenceMissing++
         $sentenceErrors++
-        $issues.Add("${kanji}：例文が未登録または対象漢字を含まない")
+        $issues.Add("${kanji}：例文が未登録")
+    } elseif ($item.exampleSentence -isnot [string] -or !$item.exampleSentence.Contains($kanji)) {
+        $sentenceErrors++
+        $issues.Add("${kanji}：例文の形式不正または対象漢字を含まない")
     }
 
     $code = [int][char]$kanji
     $stem = '{0:x5}' -f $code
     $filename = "$stem.svg"
     $file = $svgFiles[$filename]
+    $similar = @($svgFiles.Keys | Where-Object {
+        $_ -cne $filename -and $_ -match ('^0*{0:x}\.svg$' -f $code)
+    })
+    if ($similar.Count) {
+        $filenameErrors++
+        $issues.Add("$kanji ($filename)：ファイル名不正 ($($similar -join ', '))")
+    }
     if (!$file) {
-        $similar = @($svgFiles.Keys | Where-Object { $_ -match ('^0*{0:x}\.svg$' -f $code) })
-        $reason = if ($similar.Count) { "ファイル名不正 ($($similar -join ', '))" } else { 'ファイル不足' }
-        $issues.Add("$kanji ($filename)：$reason")
+        $svgMissing++
+        if (!$similar.Count) { $issues.Add("$kanji ($filename)：ファイル不足") }
         continue
     }
     $svgPresent++
@@ -121,7 +143,8 @@ foreach ($kanji in $assigned) {
     }
 
     $svg = $doc.DocumentElement
-    $kvg = $svg.GetAttribute('kvg', 'http://www.w3.org/2000/xmlns/')
+    $xmlnsNamespace = 'http://www.w3.org/2000/xmlns/'
+    $kvg = $svg.GetAttribute('kvg', $xmlnsNamespace)
     $kvgAttributes = @($doc.SelectNodes('//@*') | Where-Object { $_.Prefix -ceq 'kvg' })
     if ($svg.LocalName -cne 'svg' -or $svg.NamespaceURI -cne $svgNamespace -or
         (($kvg -or $kvgAttributes.Count) -and $kvg -cne $kvgNamespace) -or
@@ -130,38 +153,59 @@ foreach ($kanji in $assigned) {
         $issues.Add("$kanji ($filename)：SVGまたはKanjiVG名前空間が不正")
         continue
     }
+    $nestedKvgDeclarations = @($svg.SelectNodes('.//*') | Where-Object {
+        $_.HasAttribute('kvg', $xmlnsNamespace)
+    })
+    if ($nestedKvgDeclarations.Count) {
+        $namespaceErrors++
+        $issues.Add("$kanji ($filename)：xmlns:kvg がルートと子要素で重複")
+        continue
+    }
 
     $namespaces = [System.Xml.XmlNamespaceManager]::new($doc.NameTable)
     $namespaces.AddNamespace('svg', $svgNamespace)
-    $paths = $svg.SelectNodes(".//svg:g[@id='kvg:StrokePaths_$stem']//svg:path", $namespaces)
+    $groups = $svg.SelectNodes("./svg:g[@id='kvg:StrokePaths_$stem']", $namespaces)
+    if ($groups.Count -ne 1) {
+        $pathErrors++
+        $issues.Add("$kanji ($filename)：対応する書き順グループがない、または重複")
+        continue
+    }
+    $paths = $groups[0].SelectNodes('.//svg:path', $namespaces)
     if ($paths.Count -eq 0) {
         $pathErrors++
-        $issues.Add("$kanji ($filename)：対応する書き順グループまたはpathがない")
+        $issues.Add("$kanji ($filename)：書き順pathがない")
+        continue
+    }
+    # SVG内の画番号と照合し、末尾のpathが欠けても検出する。
+    $numbers = $svg.SelectNodes("./svg:g[@id='kvg:StrokeNumbers_$stem']/svg:text", $namespaces)
+    if ($numbers.Count -ne $paths.Count) {
+        $pathErrors++
+        $issues.Add("$kanji ($filename)：画番号 ($($numbers.Count)) とpath ($($paths.Count)) の数が不一致")
         continue
     }
     for ($index = 0; $index -lt $paths.Count; $index++) {
         $stroke = $index + 1
         if ([string]::IsNullOrWhiteSpace($paths[$index].GetAttribute('d')) -or
-            $paths[$index].GetAttribute('id') -cne "kvg:$stem-s$stroke") {
+            $paths[$index].GetAttribute('id') -cne "kvg:$stem-s$stroke" -or
+            $numbers[$index].InnerText.Trim() -cne [string]$stroke) {
             $pathErrors++
-            $issues.Add("$kanji ($filename)：第${stroke}画のpathの順序、ID、またはd属性が不正")
+            $issues.Add("$kanji ($filename)：第${stroke}画のpathのID・d属性、または画番号の順序が不正")
             break
         }
     }
 }
 
-$svgMissing = $assigned.Count - $svgPresent
 $svgValid = $svgPresent - $xmlErrors - $namespaceErrors
 $strokesValid = $svgValid - $pathErrors
 Write-Output @(
     "登録漢字数 $($data.Count) / $($assigned.Count)"
     "漢字の重複 $duplicates 件、配当漢字の不足 $missingKanji 字"
-    "SVG登録済み $svgPresent / $($assigned.Count)、不足・ファイル名不正 $svgMissing 字"
+    "SVG登録済み $svgPresent / $($assigned.Count)、正しい名前のSVGが不足 $svgMissing 字、ファイル名不正 $filenameErrors 字"
     "SVG正常解析 $svgValid / $($assigned.Count)、構文エラー $xmlErrors 字、名前空間エラー $namespaceErrors 字"
     "書き順データ登録済み $strokesValid / $($assigned.Count)、正常解析済みSVGのpath不足・不正 $pathErrors 字"
-    "読み方登録済み $($assigned.Count - $readingErrors) / $($assigned.Count)、未登録・不正 $readingErrors 字（音 $onyomiErrors、訓 $kunyomiErrors）"
-    "ことば登録済み $($assigned.Count - $wordErrors) / $($assigned.Count)、未登録・不正 $wordErrors 字"
-    "例文登録済み $($assigned.Count - $sentenceErrors) / $($assigned.Count)、未登録・不正 $sentenceErrors 字"
+    "読み方登録済み $($assigned.Count - $readingErrors) / $($assigned.Count)、未登録 $readingMissing 字、未登録・不正の合計 $readingErrors 字（音 $onyomiErrors、訓 $kunyomiErrors）"
+    "ことば登録済み $($assigned.Count - $wordErrors) / $($assigned.Count)、未登録 $wordMissing 字、形式不正 $($wordErrors - $wordMissing) 字"
+    "例文登録済み $($assigned.Count - $sentenceErrors) / $($assigned.Count)、未登録 $sentenceMissing 字、形式不正 $($sentenceErrors - $sentenceMissing) 字"
     "不足・エラー $($issues.Count) 件"
 )
 if ($issues.Count -gt 0) {
