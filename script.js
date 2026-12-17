@@ -12,7 +12,11 @@ const state = {
 };
 
 const PENDING_TEXT = "あとで追加";
+const STROKE_TEST_KANJI = "知";
+const STROKE_TEST_PATH_COUNT = 8;
+const STROKE_TEST_SAMPLE_COUNT = 50;
 const strokeCache = new Map();
+let strokeTestSession = null;
 
 const screens = {
   home: document.querySelector("#homeScreen"),
@@ -20,7 +24,8 @@ const screens = {
   weak: document.querySelector("#weakScreen"),
   history: document.querySelector("#historyScreen"),
   detail: document.querySelector("#detailScreen"),
-  practice: document.querySelector("#practiceScreen")
+  practice: document.querySelector("#practiceScreen"),
+  strokeTest: document.querySelector("#strokeTestScreen")
 };
 
 const titles = {
@@ -29,7 +34,8 @@ const titles = {
   weak: "苦手な漢字",
   history: "学習履歴",
   detail: "漢字のれんしゅう",
-  practice: "なぞり練習"
+  practice: "なぞり練習",
+  strokeTest: "書き順判定テスト"
 };
 
 const backButton = document.querySelector("#backButton");
@@ -57,6 +63,20 @@ const weakToggleButton = document.querySelector("#weakToggleButton");
 const practiceGuide = document.querySelector("#practiceGuide");
 const practiceCanvas = document.querySelector("#practiceCanvas");
 const practiceContext = practiceCanvas.getContext("2d");
+const strokeTestUi = {
+  button: document.querySelector("#strokeTestButton"),
+  heading: document.querySelector("#strokeTestHeading"),
+  count: document.querySelector("#strokeTestCount"),
+  status: document.querySelector("#strokeTestStatus"),
+  svg: document.querySelector("#strokeTestSvg"),
+  model: document.querySelector("#strokeTestModel"),
+  input: document.querySelector("#strokeTestInput"),
+  markers: document.querySelector("#strokeTestMarkers"),
+  undo: document.querySelector("#strokeTestUndo"),
+  clear: document.querySelector("#strokeTestClear"),
+  data: document.querySelector("#strokeTestData"),
+  json: document.querySelector("#strokeTestJson")
+};
 
 function loadProgress() {
   try {
@@ -139,6 +159,11 @@ function showScreen(name) {
 }
 
 function goBack() {
+  if (state.currentScreen === "strokeTest") {
+    closeStrokeTest();
+    return;
+  }
+
   if (state.currentScreen === "detail") {
     showScreen(state.previousScreen === "practice" ? "list" : state.previousScreen);
     return;
@@ -267,6 +292,7 @@ function openDetail(id) {
 
   weakToggleButton.textContent = progress.weak ? "苦手から外す" : "苦手に追加";
   weakToggleButton.classList.toggle("active", progress.weak);
+  strokeTestUi.button.classList.toggle("hidden", item.kanji !== STROKE_TEST_KANJI);
   drawStrokePreview(item);
   if (state.currentScreen !== "detail") showScreen("detail");
 }
@@ -726,6 +752,160 @@ function stopDrawing() {
   state.drawing = false;
 }
 
+async function openStrokeTest() {
+  const item = getKanji(state.currentKanjiId);
+  if (state.currentScreen !== "detail" || item.kanji !== STROKE_TEST_KANJI) return;
+
+  const session = {
+    detailOrigin: state.previousScreen,
+    source: `kanjivg/${getKanjiSvgFileName(item.kanji)}`,
+    referenceStrokes: [],
+    inputStrokes: [],
+    activeStroke: null
+  };
+  strokeTestSession = session;
+  strokeTestUi.model.replaceChildren();
+  strokeTestUi.input.replaceChildren();
+  strokeTestUi.markers.replaceChildren();
+  strokeTestUi.data.open = false;
+  strokeTestUi.status.textContent = "お手本を読み込んでいます…";
+  renderStrokeTest();
+  showScreen("strokeTest");
+  window.scrollTo(0, 0);
+  strokeTestUi.heading.focus({ preventScroll: true });
+
+  const data = await getStrokeData(item, { forceReload: true });
+  if (strokeTestSession !== session) return;
+
+  try {
+    if (data.error) throw new Error(data.error);
+    if (data.paths.length !== STROKE_TEST_PATH_COUNT) {
+      throw new Error(`お手本は${STROKE_TEST_PATH_COUNT}画必要です。取得できた画数は${data.paths.length}画です。`);
+    }
+
+    strokeTestUi.svg.setAttribute("viewBox", data.viewBox);
+    session.referenceStrokes = data.paths.map((drawing, index) => {
+      const path = makeSvgElement("path", { d: drawing });
+      strokeTestUi.model.append(path);
+      const totalLength = path.getTotalLength();
+      if (!Number.isFinite(totalLength) || totalLength <= 0) {
+        throw new Error(`第${index + 1}画の長さを取得できませんでした。`);
+      }
+
+      const points = Array.from({ length: STROKE_TEST_SAMPLE_COUNT }, (_, sample) => {
+        // 等しい弧長間隔で始点と終点を含める。
+        const { x, y } = path.getPointAtLength(totalLength * sample / (STROKE_TEST_SAMPLE_COUNT - 1));
+        return { x, y };
+      });
+      const start = points[0];
+      const end = points[points.length - 1];
+      strokeTestUi.markers.append(
+        makeSvgElement("circle", { class: "stroke-test-start", cx: start.x, cy: start.y, r: 1.75 }),
+        makeSvgElement("circle", { class: "stroke-test-end", cx: end.x, cy: end.y, r: 1.75 })
+      );
+      return { stroke: index + 1, start, end, points };
+    });
+    strokeTestUi.status.textContent = "灰色のお手本に重ねて書いてください。";
+  } catch (error) {
+    strokeTestUi.model.replaceChildren();
+    strokeTestUi.markers.replaceChildren();
+    strokeTestUi.status.textContent = `お手本を読み込めませんでした。 ${error.message}`;
+  }
+  renderStrokeTest();
+}
+
+function closeStrokeTest() {
+  const { detailOrigin, activeStroke } = strokeTestSession;
+  strokeTestSession = null;
+  if (activeStroke && strokeTestUi.svg.hasPointerCapture(activeStroke.pointerId)) {
+    strokeTestUi.svg.releasePointerCapture(activeStroke.pointerId);
+  }
+  showScreen("detail");
+  state.previousScreen = detailOrigin;
+  strokeTestUi.button.focus();
+}
+
+function renderStrokeTest() {
+  const { activeStroke, inputStrokes } = strokeTestSession;
+  strokeTestUi.count.textContent = `入力 ${inputStrokes.length}画`;
+  strokeTestUi.undo.disabled = strokeTestUi.clear.disabled = Boolean(activeStroke) || inputStrokes.length === 0;
+  if (strokeTestUi.data.open) renderStrokeTestJson();
+}
+
+function renderStrokeTestJson() {
+  if (!strokeTestSession || !strokeTestUi.data.open) return;
+  const { source, referenceStrokes, inputStrokes } = strokeTestSession;
+  strokeTestUi.json.textContent = JSON.stringify({
+    kanji: STROKE_TEST_KANJI,
+    source,
+    viewBox: strokeTestUi.svg.getAttribute("viewBox"),
+    referenceStrokes,
+    inputStrokes
+  }, null, 2);
+}
+
+function appendStrokeTestPoints(stroke, events) {
+  const screenMatrix = strokeTestUi.svg.getScreenCTM();
+  if (!screenMatrix) return;
+
+  const toSvg = screenMatrix.inverse();
+  let drawing = stroke.trace.getAttribute("d") || "";
+  for (const { clientX, clientY } of events) {
+    // clientX/clientY と getScreenCTM は同じビューポートを基準にする。
+    const { x, y } = new DOMPoint(clientX, clientY).matrixTransform(toSvg);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const lastPoint = stroke.points[stroke.points.length - 1];
+    if (lastPoint?.x === x && lastPoint.y === y) continue;
+
+    // 移動のないタップも丸い線端で見えるようにする。
+    drawing += lastPoint ? ` L${x} ${y}` : `M${x} ${y} h0`;
+    stroke.points.push({ x, y });
+  }
+  stroke.trace.setAttribute("d", drawing);
+}
+
+function startStrokeTestInput(event) {
+  const session = strokeTestSession;
+  if (!session?.referenceStrokes.length || session.activeStroke || event.button !== 0) return;
+  const stroke = {
+    pointerId: event.pointerId,
+    pointerType: event.pointerType,
+    points: [],
+    trace: makeSvgElement("path", {})
+  };
+  appendStrokeTestPoints(stroke, [event]);
+  if (!stroke.points.length) return;
+
+  strokeTestUi.svg.setPointerCapture(event.pointerId);
+  session.activeStroke = stroke;
+  strokeTestUi.input.append(stroke.trace);
+  renderStrokeTest();
+}
+
+function moveStrokeTestInput(event) {
+  const stroke = strokeTestSession?.activeStroke;
+  if (stroke?.pointerId !== event.pointerId) return;
+  appendStrokeTestPoints(stroke, [...(event.getCoalescedEvents?.() ?? []), event]);
+}
+
+function finishStrokeTestInput(event) {
+  const session = strokeTestSession;
+  const stroke = session?.activeStroke;
+  if (stroke?.pointerId !== event.pointerId) return;
+  session.activeStroke = null;
+  if (event.type === "pointerup") {
+    appendStrokeTestPoints(stroke, [event]);
+    session.inputStrokes.push({
+      stroke: session.inputStrokes.length + 1,
+      pointerType: stroke.pointerType,
+      points: stroke.points
+    });
+  } else {
+    stroke.trace.remove();
+  }
+  renderStrokeTest();
+}
+
 document.addEventListener("click", (event) => {
   const action = event.target.closest("[data-action]")?.dataset.action;
   if (!action) return;
@@ -738,6 +918,7 @@ document.addEventListener("click", (event) => {
   if (action === "reload-strokes") {
     drawStrokePreview(getKanji(state.currentKanjiId), { forceReload: true });
   }
+  if (action === "stroke-test") openStrokeTest();
   if (action === "practice") openPractice();
   if (action === "learned") markLearned(state.currentKanjiId);
   if (action === "toggle-weak") toggleWeak(state.currentKanjiId);
@@ -763,6 +944,23 @@ practiceCanvas.addEventListener("pointermove", draw);
 practiceCanvas.addEventListener("pointerup", stopDrawing);
 practiceCanvas.addEventListener("pointercancel", stopDrawing);
 practiceCanvas.addEventListener("pointerleave", stopDrawing);
+
+strokeTestUi.svg.addEventListener("pointerdown", startStrokeTestInput);
+strokeTestUi.svg.addEventListener("pointermove", moveStrokeTestInput);
+strokeTestUi.svg.addEventListener("pointerup", finishStrokeTestInput);
+strokeTestUi.svg.addEventListener("pointercancel", finishStrokeTestInput);
+strokeTestUi.svg.addEventListener("lostpointercapture", finishStrokeTestInput);
+strokeTestUi.undo.addEventListener("click", () => {
+  strokeTestSession.inputStrokes.pop();
+  strokeTestUi.input.lastElementChild.remove();
+  renderStrokeTest();
+});
+strokeTestUi.clear.addEventListener("click", () => {
+  strokeTestSession.inputStrokes.length = 0;
+  strokeTestUi.input.replaceChildren();
+  renderStrokeTest();
+});
+strokeTestUi.data.addEventListener("toggle", renderStrokeTestJson);
 
 renderHome();
 renderKanjiList();

@@ -315,6 +315,7 @@ h2 {
 .reading-box,
 .info-block,
 .stroke-area,
+.stroke-test-panel,
 .history-item {
   border-radius: 8px;
   background: var(--paper);
@@ -512,6 +513,116 @@ h2 {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.stroke-test-panel {
+  --model-color: #818a91;
+  --start-color: #23823e;
+  --end-color: #c83b49;
+}
+
+.stroke-test-message {
+  margin: 10px 0;
+  color: var(--muted);
+}
+
+.stroke-test-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.stroke-test-legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stroke-test-legend li::before {
+  width: 14px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--legend-color);
+  content: "";
+}
+
+.stroke-test-model-key { --legend-color: var(--model-color); }
+.stroke-test-input-key { --legend-color: var(--primary-dark); }
+.stroke-test-start-key { --legend-color: var(--start-color); }
+.stroke-test-end-key { --legend-color: var(--end-color); }
+
+.stroke-test-legend .stroke-test-start-key::before,
+.stroke-test-legend .stroke-test-end-key::before {
+  width: 9px;
+  height: 9px;
+}
+
+#strokeTestSvg {
+  display: block;
+  width: min(100%, 420px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: #fbfdfc;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+#strokeTestSvg g {
+  pointer-events: none;
+}
+
+#strokeTestModel,
+#strokeTestInput {
+  fill: none;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#strokeTestModel { stroke: var(--model-color); }
+#strokeTestInput { stroke: var(--primary-dark); }
+
+#strokeTestMarkers {
+  stroke: white;
+  stroke-width: 0.65;
+}
+
+.stroke-test-start { fill: var(--start-color); }
+.stroke-test-end { fill: var(--end-color); }
+
+.stroke-test-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.stroke-test-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.stroke-test-data summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.stroke-test-data pre {
+  max-height: 21rem;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
 }
 
 .history-list {

@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>かきじゅんれんしゅう</title>
-    <link rel="stylesheet" href="./style.css?v=20261217-01">
+    <link rel="stylesheet" href="./style.css?v=20261217-02">
   </head>
   <body>
     <div class="app">
@@ -90,6 +90,7 @@
               <button class="big-button primary" type="button" data-action="play-strokes">書き順を見る</button>
               <button class="big-button" type="button" data-action="replay-strokes">もう一度</button>
               <button class="big-button" type="button" data-action="reload-strokes">書き順を再読み込み</button>
+              <button class="big-button hidden" type="button" data-action="stroke-test" id="strokeTestButton">書き順判定テスト</button>
               <button class="big-button success" type="button" data-action="practice">自分で書く</button>
               <button class="big-button success" type="button" data-action="learned">自分で書けた</button>
               <button class="big-button danger" type="button" data-action="toggle-weak" id="weakToggleButton">苦手に追加</button>
@@ -108,6 +109,35 @@
             <button class="big-button" type="button" data-action="back-detail">戻る</button>
           </div>
         </section>
+
+        <section class="screen" id="strokeTestScreen" aria-labelledby="screenTitle">
+          <div class="stroke-test-panel">
+            <div class="stroke-header">
+              <h2 id="strokeTestHeading" tabindex="-1">「知」を書く</h2>
+              <p id="strokeTestCount" role="status">入力 0画</p>
+            </div>
+            <p class="stroke-test-message" id="strokeTestStatus" role="status"></p>
+            <ul class="stroke-test-legend" aria-label="線と丸の色">
+              <li class="stroke-test-model-key">お手本</li>
+              <li class="stroke-test-input-key">入力軌跡</li>
+              <li class="stroke-test-start-key">始点</li>
+              <li class="stroke-test-end-key">終点</li>
+            </ul>
+            <svg id="strokeTestSvg" viewBox="0 0 109 109" aria-label="知のお手本と入力軌跡" aria-describedby="strokeTestStatus">
+              <g id="strokeTestModel"></g>
+              <g id="strokeTestInput"></g>
+              <g id="strokeTestMarkers"></g>
+            </svg>
+            <div class="stroke-test-actions">
+              <button class="big-button" type="button" id="strokeTestUndo" disabled>1画戻す</button>
+              <button class="big-button danger" type="button" id="strokeTestClear" disabled>全部消す</button>
+            </div>
+            <details class="stroke-test-data" id="strokeTestData">
+              <summary>座標データ（JSON）を確認</summary>
+              <pre id="strokeTestJson" tabindex="0" aria-label="お手本と入力軌跡の座標JSON"></pre>
+            </details>
+          </div>
+        </section>
       </main>
 
       <footer class="app-footer">
@@ -116,6 +146,6 @@
     </div>
 
     <script src="./kanji-data.js?v=20261217-01"></script>
-    <script src="./script.js?v=20261217-01"></script>
+    <script src="./script.js?v=20261217-02"></script>
   </body>
 </html>
